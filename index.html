@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neuro Shift: Time Hacker</title>
+
+<style>
+html, body {
+  height: 100%;
+  margin: 0;
+  font-family:'Segoe UI',sans-serif;
+  color:white;
+  overflow:hidden;
+  background:#000;
+}
+
+/* MENU */
+#menu{
+  position:fixed;
+  top:0;
+  left:0;
+  width: 100%;
+  height:100%;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  text-align:center;
+  background:
+    linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.2)),
+    url("game.png") no-repeat center center;
+  background-size: cover;
+  background-position:center center;
+}
+
+/* BUTTON */
+button{
+  padding:18px 60px;
+  border:none;
+  border-radius:40px;
+  background: linear-gradient(135deg,#00f5ff,#7b2ff7);
+  color:white;
+  font-size:clamp(18px,2.5vw,22px);
+  cursor:pointer;
+  box-shadow: 0 4px 20px rgba(0,245,255,0.6), 0 0 35px rgba(123,47,247,0.6);
+  transition: all 0.4s ease;
+  font-weight:bold;
+  letter-spacing:1px;
+  margin-top:60px;
+}
+button:hover{
+  transform: scale(1.15) rotate(-1deg);
+  box-shadow: 0 6px 30px rgba(0,245,255,0.8), 0 0 50px rgba(123,47,247,0.8);
+}
+
+/* HUD */
+#hud{
+  position:absolute;
+  top:50px;
+  width:100%;
+  text-align:center;
+  display:none;
+  font-size:clamp(14px,2.5vw,18px);
+  letter-spacing:1px;
+}
+
+/* FOOTER */
+#footer{
+  position: fixed;
+  bottom: 10px;
+  right: 10px;
+  font-size:14px;
+  color:#e0f7ff;
+  text-shadow: 0 0 5px #00f5ff;
+  z-index: 1000;
+}
+
+/* Hide logo and footer during gameplay */
+.hide-game{
+  display:none !important;
+}
+
+/* CANVAS */
+canvas{
+  display:none;
+}
+
+/* MOBILE TOUCH BUTTONS */
+#touch-controls{
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 15px;
+  z-index: 1000;
+}
+.touch-btn{
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: rgba(0,245,255,0.3);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: #00f5ff;
+  font-size: 30px;
+  user-select: none;
+  touch-action: none;
+}
+.touch-btn:active{
+  background: rgba(0,245,255,0.6);
+}
+</style>
+
+<!-- FontAwesome for icons -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+</head>
+
+<body>
+
+<div id="menu">
+  <button onclick="startGame()">▶ Play Game</button>
+</div>
+
+<div id="hud">
+Score: <span id="score">0</span> |
+Level: <span id="level">1</span>
+</div>
+
+<div id="footer">
+Email: nazehamosharaf23@gmail.com | Phone: 1234567890 | Address: Feni, Bangladesh
+</div>
+
+<canvas id="game"></canvas>
+
+<!-- MOBILE TOUCH CONTROLS -->
+<div id="touch-controls" style="display:none;">
+  <div class="touch-btn" id="up"><i class="fas fa-arrow-up"></i></div>
+  <div class="touch-btn" id="left"><i class="fas fa-arrow-left"></i></div>
+  <div class="touch-btn" id="down"><i class="fas fa-arrow-down"></i></div>
+  <div class="touch-btn" id="right"><i class="fas fa-arrow-right"></i></div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+function resizeCanvas(){
+  canvas.width=window.innerWidth;
+  canvas.height=window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener("resize",resizeCanvas);
+
+let player={x:200,y:200,size:18,speed:4};
+let keys={}, enemies=[], orbs=[];
+let score=0, level=1, running=false;
+
+/* SOUND */
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+function playSound(freq,duration){
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.frequency.value=freq;
+  osc.start();
+  gain.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+duration/1000);
+}
+
+/* KEYBOARD */
+document.addEventListener("keydown", e => keys[e.key]=true);
+document.addEventListener("keyup", e => keys[e.key]=false);
+
+/* MOBILE TOUCH BUTTONS */
+const touchControls=document.getElementById("touch-controls");
+const touchKeys={ArrowUp:false, ArrowDown:false, ArrowLeft:false, ArrowRight:false};
+['up','down','left','right'].forEach(dir=>{
+  const btn=document.getElementById(dir);
+  btn.addEventListener('touchstart',()=>{ 
+    if(dir==='up') touchKeys.ArrowUp=true;
+    if(dir==='down') touchKeys.ArrowDown=true;
+    if(dir==='left') touchKeys.ArrowLeft=true;
+    if(dir==='right') touchKeys.ArrowRight=true;
+  });
+  btn.addEventListener('touchend',()=>{ 
+    if(dir==='up') touchKeys.ArrowUp=false;
+    if(dir==='down') touchKeys.ArrowDown=false;
+    if(dir==='left') touchKeys.ArrowLeft=false;
+    if(dir==='right') touchKeys.ArrowRight=false;
+  });
+});
+
+/* SPAWN */
+function spawnOrb(){ orbs.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height,size:10}); }
+function spawnEnemy(){ enemies.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height,size:20,speed:1+level*0.3}); }
+
+/* START GAME */
+function startGame(){
+  document.getElementById("menu").style.display="none";
+  document.getElementById("logo")?.classList.add("hide-game");
+  document.getElementById("footer").classList.add("hide-game");
+
+  document.getElementById("hud").style.display="block";
+  canvas.style.display="block";
+
+  // Show mobile touch controls if touch device
+  if('ontouchstart' in window){
+    touchControls.style.display="flex";
+  }
+
+  running=true;
+  score=0;
+  level=1;
+  enemies=[]; orbs=[];
+  player.x=canvas.width/2;
+  player.y=canvas.height/2;
+  document.getElementById("score").textContent=score;
+  document.getElementById("level").textContent=level;
+
+  spawnOrb(); 
+  spawnEnemy();
+  loop();
+}
+
+/* UPDATE PLAYER */
+function update(){
+  // Desktop keys
+  if(keys["ArrowUp"]) player.y -= player.speed;
+  if(keys["ArrowDown"]) player.y += player.speed;
+  if(keys["ArrowLeft"]) player.x -= player.speed;
+  if(keys["ArrowRight"]) player.x += player.speed;
+
+  // Mobile touch keys
+  if(touchKeys.ArrowUp) player.y -= player.speed;
+  if(touchKeys.ArrowDown) player.y += player.speed;
+  if(touchKeys.ArrowLeft) player.x -= player.speed;
+  if(touchKeys.ArrowRight) player.x += player.speed;
+
+  enemies.forEach(e=>{
+    let dx=player.x-e.x, dy=player.y-e.y;
+    let dist=Math.hypot(dx,dy);
+    e.x += (dx/dist)*e.speed;
+    e.y += (dy/dist)*e.speed;
+    if(e.x < e.size) e.x = e.size;
+    if(e.x > canvas.width - e.size) e.x = canvas.width - e.size;
+    if(e.y < e.size) e.y = e.size;
+    if(e.y > canvas.height - e.size) e.y = canvas.height - e.size;
+    if(dist<20) gameOver();
+  });
+
+  orbs.forEach((o,i)=>{
+    if(Math.hypot(player.x-o.x,player.y-o.y)<20){
+      score+=10;
+      playSound(700,120);
+      document.getElementById("score").textContent=score;
+      orbs.splice(i,1);
+      spawnOrb();
+      if(score%50===0){
+        level++;
+        playSound(1100,200);
+        spawnEnemy();
+      }
+      document.getElementById("level").textContent=level;
+    }
+  });
+
+  // Keep inside canvas
+  if(player.x < player.size) player.x = player.size;
+  if(player.x > canvas.width - player.size) player.x = canvas.width - player.size;
+  if(player.y < player.size) player.y = player.size;
+  if(player.y > canvas.height - player.size) player.y = canvas.height - player.size;
+}
+
+/* DRAW FUNCTIONS */
+function drawBackground(){
+  const gradient=ctx.createLinearGradient(0,0,canvas.width,canvas.height);
+  gradient.addColorStop(0,"#071b2e");
+  gradient.addColorStop(1,"#0f3d5e");
+  ctx.fillStyle=gradient;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.strokeStyle="rgba(0,255,255,0.08)";
+  for(let x=0;x<canvas.width;x+=60){
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke();
+  }
+  for(let y=0;y<canvas.height;y+=60){
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke();
+  }
+}
+
+function drawGhost(x,y){
+  ctx.fillStyle="white";
+  ctx.beginPath();
+  ctx.arc(x,y,20,Math.PI,0);
+  ctx.lineTo(x+20,y+20);
+  ctx.lineTo(x-20,y+20);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle="black";
+  ctx.beginPath(); ctx.arc(x-7,y,3,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x+7,y,3,0,Math.PI*2); ctx.fill();
+}
+
+function draw(){
+  drawBackground();
+  ctx.fillStyle="#00f5ff";
+  ctx.beginPath();
+  ctx.arc(player.x,player.y,player.size,0,Math.PI*2);
+  ctx.fill();
+
+  enemies.forEach(e=>drawGhost(e.x,e.y));
+
+  ctx.fillStyle="#fff";
+  orbs.forEach(o=>{
+    ctx.beginPath();
+    ctx.arc(o.x,o.y,o.size,0,Math.PI*2);
+    ctx.fill();
+  });
+}
+
+function loop(){
+  if(!running) return;
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function gameOver(){
+  running=false;
+  playSound(150,400);
+  touchControls.style.display="none"; // hide mobile buttons
+  setTimeout(()=>{
+    alert("Game Over! Score: "+score);
+    document.getElementById("menu").style.display="flex";
+    document.getElementById("logo")?.classList.remove("hide-game");
+    document.getElementById("footer").classList.remove("hide-game");
+    document.getElementById("hud").style.display="none";
+    canvas.style.display="none";
+  },120);
+}
+</script>
+
+</body>
+</html>
